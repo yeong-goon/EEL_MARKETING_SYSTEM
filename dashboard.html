@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meta Ad Insight Hub (Enterprise v6)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            padding: 1.25rem;
+            border: 1px solid #e2e8f0;
+        }
+
+        .table-row-hover:hover {
+            background-color: #f1f5f9;
+            cursor: pointer;
+        }
+
+        .selected-row {
+            background-color: #eff6ff !important;
+            border-left: 4px solid #3b82f6;
+        }
+
+        /* 스크롤바 커스텀 */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* 상태 뱃지 스타일 */
+        .badge {
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        /* 필터 버튼 스타일 */
+        .filter-btn {
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            border: 1px solid #e2e8f0;
+            background-color: white;
+            color: #64748b;
+            transition: all 0.2s;
+        }
+
+        .filter-btn:hover {
+            background-color: #f1f5f9;
+        }
+
+        .filter-btn.active {
+            background-color: #3b82f6;
+            color: white;
+            border-color: #3b82f6;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body class="text-slate-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- 상단 네비게이션 -->
+    <nav class="bg-slate-900 text-white p-3 shrink-0 z-50 flex justify-between items-center shadow-md">
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <div class="bg-blue-600 p-1.5 rounded text-sm">
+                    <i class="fa-solid fa-chart-pie text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold leading-tight">Meta Ad Insight Hub <span
+                            class="text-xs text-blue-300 font-normal ml-1">v6.0</span></h1>
+                </div>
+            </div>
+
+            <!-- 날짜 선택기 (Date Range Picker) -->
+            <div class="flex items-center gap-2 ml-4 border-l border-slate-700 pl-4">
+                <div class="flex items-center bg-slate-800 rounded px-2 py-1 border border-slate-700">
+                    <i class="fa-regular fa-calendar text-slate-400 text-xs mr-2"></i>
+                    <select id="dateRangeSelect" onchange="handleDateChange()"
+                        class="bg-transparent text-xs text-white outline-none cursor-pointer">
+                        <option value="today">오늘</option>
+                        <option value="yesterday">어제</option>
+                        <option value="last_7">최근 7일</option>
+                        <option value="last_14">최근 14일</option>
+                        <option value="last_30" selected>최근 30일</option>
+                        <option value="this_week">이번 주</option>
+                        <option value="last_week">지난 주</option>
+                        <option value="this_month">이번 달</option>
+                        <option value="last_month">지난 달</option>
+                        <option value="max">최대</option>
+                        <option value="custom">직접 설정</option>
+                    </select>
+                </div>
+
+                <!-- 직접 설정 시 나타나는 인풋 -->
+                <div id="customDateInputs" class="hidden flex items-center gap-2 animate-fade-in">
+                    <input type="date" id="customStartDate"
+                        class="text-xs bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                    <span class="text-xs text-slate-400">~</span>
+                    <input type="date" id="customEndDate"
+                        class="text-xs bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                    <button onclick="applyCustomDate()"
+                        class="bg-blue-600 hover:bg-blue-500 text-xs px-2 py-1 rounded transition">적용</button>
+                </div>
+
+                <span id="currentDateDisplay" class="text-[10px] text-slate-400 ml-2">2024.01.01 ~ 2024.01.07</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4 text-xs">
+            <span class="text-slate-400">Total Products: <strong class="text-white"
+                    id="totalProductCount">0</strong></span>
+            <div class="flex gap-2">
+                <span class="px-2 py-1 bg-slate-800 rounded border border-slate-700">전체 ROAS: <span id="navAvgRoas"
+                        class="text-green-400 font-bold">-</span></span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 메인 레이아웃 -->
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- [LEFT PANEL] 전체 현황 및 리스트 -->
+        <main class="w-7/12 flex flex-col p-4 gap-4 overflow-y-auto custom-scroll border-r border-slate-200 bg-white">
+
+            <!-- 1. 포트폴리오 맵 -->
+            <div class="card shrink-0">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="font-bold text-gray-700 flex items-center gap-2 text-sm">
+                        <i class="fa-solid fa-globe text-slate-400"></i> 상품 포트폴리오 매트릭스
+                    </h2>
+                    <div class="text-[10px] space-x-2 text-slate-500">
+                        <span class="px-1 bg-green-100 rounded text-green-800">● Best</span>
+                        <span class="px-1 bg-red-100 rounded text-red-800">● 위험</span>
+                        <span class="px-1 bg-orange-100 rounded text-orange-800">● 소재</span>
+                        <span class="px-1 bg-indigo-100 rounded text-indigo-800">● 전환</span>
+                    </div>
+                </div>
+                <div class="h-60 w-full relative">
+                    <canvas id="allProductsBubbleChart"></canvas>
+                </div>
+                <div class="flex justify-between text-[10px] text-gray-400 mt-1 px-4">
+                    <span>▼ 광고품질(CTR) 낮음</span>
+                    <span>원 크기 = 지출액</span>
+                    <span>광고품질(CTR) 높음 ▲</span>
+                </div>
+            </div>
+
+            <!-- 2. 데이터 리스트 -->
+            <div class="card flex-1 flex flex-col p-0 overflow-hidden min-h-[400px]">
+                <div class="p-3 border-b bg-slate-50">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-bold text-gray-700 text-sm">상품리스트 분석</h3>
+                    </div>
+                    <div class="flex gap-2 flex-wrap">
+                        <button onclick="filterList('all')" id="filter-all" class="filter-btn active">전체 보기</button>
+                        <button onclick="filterList('best')" id="filter-best" class="filter-btn">🏆 Best (우수)</button>
+                        <button onclick="filterList('case_a')" id="filter-case_a" class="filter-btn">🎨 Case A:
+                            광고소재문제</button>
+                        <button onclick="filterList('case_b')" id="filter-case_b" class="filter-btn">🛒 Case B:
+                            상품경쟁력부족</button>
+                        <button onclick="filterList('case_c')" id="filter-case_c" class="filter-btn">🚨 Case C:
+                            위험</button>
+                    </div>
+                </div>
+
+                <div class="overflow-auto flex-1 custom-scroll">
+                    <table class="w-full text-sm text-left relative border-collapse">
+                        <thead class="text-xs text-gray-500 uppercase bg-gray-50 sticky top-0 z-20 shadow-sm">
+                            <tr>
+                                <th class="px-4 py-3 w-[25%] cursor-pointer hover:bg-gray-100 transition select-none"
+                                    onclick="sortTable('name')" data-key="name">
+                                    상품명 <i class="fa-solid fa-sort text-gray-300 text-[10px] ml-1"></i>
+                                </th>
+                                <th class="px-2 py-3 w-[12%] text-right cursor-pointer hover:bg-gray-100 transition select-none"
+                                    onclick="sortTable('spend')" data-key="spend">
+                                    지출액 <i class="fa-solid fa-sort text-gray-300 text-[10px] ml-1"></i>
+                                </th>
+                                <th class="px-2 py-3 w-[12%] text-right text-green-700 cursor-pointer hover:bg-gray-100 transition select-none"
+                                    onclick="sortTable('roas')" data-key="roas">
+                                    ROAS <i class="fa-solid fa-sort text-gray-300 text-[10px] ml-1"></i>
+                                </th>
+                                <th class="px-2 py-3 w-[12%] text-right text-blue-700 cursor-pointer hover:bg-gray-100 transition select-none"
+                                    onclick="sortTable('ctr')" data-key="ctr">
+                                    CTR<br><span class="text-[10px] text-gray-400 normal-case">광고 클릭율</span> <i
+                                        class="fa-solid fa-sort text-gray-300 text-[10px] ml-1"></i>
+                                </th>
+                                <th class="px-2 py-3 w-[12%] text-right text-indigo-700 cursor-pointer hover:bg-gray-100 transition select-none"
+                                    onclick="sortTable('cvr')" data-key="cvr">
+                                    CVR<br><span class="text-[10px] text-gray-400 normal-case">구매 전환율</span> <i
+                                        class="fa-solid fa-sort text-gray-300 text-[10px] ml-1"></i>
+                                </th>
+                                <th class="px-2 py-3 w-[27%] text-center cursor-pointer hover:bg-gray-100 transition select-none"
+                                    onclick="sortTable('statusPriority')" data-key="statusPriority">
+                                    진단 <i class="fa-solid fa-sort text-gray-300 text-[10px] ml-1"></i>
+                                </th>
+                            </tr>
+                            <!-- 평균값 고정 행 -->
+                            <tr class="bg-yellow-50 font-bold border-b-2 border-yellow-100 text-yellow-900 text-xs">
+                                <td class="px-4 py-2"><i class="fa-solid fa-calculator mr-1"></i>전체</td>
+                                <td class="px-2 py-2 text-right" id="avgSpend">-</td>
+                                <td class="px-2 py-2 text-right" id="avgRoas">-</td>
+                                <td class="px-2 py-2 text-right" id="avgCtr">-</td>
+                                <td class="px-2 py-2 text-right" id="avgCvr">-</td>
+                                <td class="px-2 py-2 text-center text-[10px] text-yellow-700 font-normal"></td>
+                            </tr>
+                        </thead>
+                        <tbody id="productTableBody" class="divide-y divide-gray-100 bg-white">
+                            <!-- JS Render -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <!-- [RIGHT PANEL] 상세 분석 (Benchmark & Action) -->
+        <aside
+            class="w-5/12 bg-slate-50 flex flex-col p-4 gap-4 overflow-y-auto custom-scroll border-l border-slate-200">
+
+            <!-- 상단 헤더: 선택된 상품 정보 -->
+            <div class="sticky top-0 z-10 bg-slate-50 pb-2 -mx-2 px-2 pt-2">
+                <div id="selectedProductHeader" class="card border-l-4 border-blue-500 shadow-md">
+                    <div class="flex justify-between items-start">
+                        <div class="overflow-hidden">
+                            <span class="text-[10px] text-slate-500 mb-1 uppercase tracking-wider font-bold">Selected
+                                Product</span>
+                            <h2 class="text-lg font-bold text-slate-800 truncate" id="detailName">상품을 선택하세요</h2>
+                        </div>
+                        <span id="detailBadge" class="badge bg-slate-200 text-slate-600">Waiting</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 mt-4 text-center">
+                        <div class="bg-green-50 rounded p-2 border border-green-100">
+                            <p class="text-[10px] text-green-600 mb-0.5">ROAS</p>
+                            <p class="font-bold text-green-700 text-sm" id="detailRoas">-</p>
+                        </div>
+                        <div class="bg-blue-50 rounded p-2 border border-blue-100">
+                            <p class="text-[10px] text-blue-600 mb-0.5">광고품질(CTR)</p>
+                            <p class="font-bold text-blue-700 text-sm" id="detailCtr">-</p>
+                        </div>
+                        <div class="bg-indigo-50 rounded p-2 border border-indigo-100">
+                            <p class="text-[10px] text-indigo-600 mb-0.5">구매 설득력</p>
+                            <p class="font-bold text-indigo-700 text-sm" id="detailCvr">-</p>
+                        </div>
+                        <div class="bg-gray-100 rounded p-2 border border-gray-200">
+                            <p class="text-[10px] text-gray-500 mb-0.5">CPA</p>
+                            <p class="font-bold text-gray-600 text-sm" id="detailCpa">-</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 디테일 1: 성과 벤치마크 -->
+            <div class="card">
+                <div class="flex justify-between items-end mb-4">
+                    <div>
+                        <h3 class="font-bold text-gray-700 text-sm flex items-center">
+                            <i class="fa-solid fa-scale-balanced text-blue-500 mr-2"></i>성과 벤치마크 (Benchmark)
+                        </h3>
+                        <p class="text-[10px] text-gray-400 mt-0.5">비교 대상: 전체 평균 및 Top 5(ROAS 상위) 그룹</p>
+                    </div>
+                    <!-- 범례 -->
+                    <div class="text-[10px] flex gap-2">
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded bg-blue-500"></span>선택</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded bg-gray-300"></span>평균</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded bg-teal-400"></span>Top
+                            5</span>
+                    </div>
+                </div>
+
+                <!-- 3개의 독립 차트 그리드 -->
+                <div class="grid grid-cols-3 gap-2 h-44">
+
+                    <!-- 1. Impression (Volume) -->
+                    <div class="relative w-full h-full flex flex-col">
+                        <div class="text-[10px] text-center text-gray-500 mb-1 font-bold">1. 노출 규모 (Volume)</div>
+                        <div class="flex-1 relative">
+                            <canvas id="benchImpChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- 2. CTR (Quality) -->
+                    <div class="relative w-full h-full flex flex-col border-l border-dashed border-gray-200 pl-1">
+                        <div class="text-[10px] text-center text-gray-500 mb-1 font-bold">2. 광고 품질 (CTR)</div>
+                        <div class="flex-1 relative">
+                            <canvas id="benchCtrChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- 3. Conversion Flow (Persuasion) - Overlay -->
+                    <div class="relative w-full h-full flex flex-col border-l border-dashed border-gray-200 pl-1">
+                        <div class="text-[10px] text-center text-gray-500 mb-1 font-bold">3. 구매 설득력 (CVR)</div>
+                        <div class="flex-1 relative">
+                            <canvas id="benchConvChart"></canvas>
+                        </div>
+                        <!-- 중첩 범례 -->
+                        <div class="text-[9px] text-center mt-1 flex justify-center gap-2">
+                            <span class="text-gray-400 opacity-60">■탐색(장바구니)</span>
+                            <span class="text-gray-600 font-bold">■결제(구매)</span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div id="benchmarkInsight"
+                    class="text-xs bg-slate-50 text-slate-600 p-2 mt-3 rounded border border-slate-200">
+                    분석 결과 대기 중...
+                </div>
+            </div>
+
+            <!-- 디테일 2: 주별 트렌드 (통합 그래프) -->
+            <div class="card">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-gray-700 text-sm flex items-center">
+                        <i class="fa-solid fa-chart-line text-purple-500 mr-2"></i>주별 트렌드 (ROAS & CTR)
+                    </h3>
+                </div>
+                <div class="h-40">
+                    <canvas id="trendChart"></canvas>
+                </div>
+                <div class="flex justify-center gap-4 mt-2 text-[10px]">
+                    <span class="flex items-center gap-1 text-green-600 font-bold"><span
+                            class="w-4 h-0.5 bg-green-500"></span> ROAS (좌)</span>
+                    <span class="flex items-center gap-1 text-blue-600 font-bold"><span
+                            class="w-4 h-0.5 bg-blue-600 border border-dashed border-blue-600"></span> CTR (우)</span>
+                    <span class="flex items-center gap-1 text-gray-400 font-bold"><span
+                            class="w-3 h-3 bg-gray-200 rounded-sm"></span> 지출액</span>
+                </div>
+            </div>
+
+            <!-- 디테일 3: 피로도 분석 -->
+            <div class="card">
+                <h3 class="font-bold text-gray-700 text-sm mb-2 flex items-center">
+                    <i class="fa-solid fa-bolt text-yellow-500 mr-2"></i>광고 피로도 & 빈도 추이
+                </h3>
+                <div class="h-32">
+                    <canvas id="detailFatigueChart"></canvas>
+                </div>
+            </div>
+
+        </aside>
+
+    </div>
+
+    <!-- 스크립트 -->
+    <script>
+        // Data & Variables
+        let products = [];
+        let globalAvg = {};
+        let top5Avg = {};
+        let currentFilter = 'all'; // 현재 필터 상태
+        let currentSortKey = 'statusPriority'; // 초기 정렬 키
+        let isAscending = false; // 초기 정렬 방향 (내림차순)
+
+        // Charts Instances
+        let benchImpChart, benchCtrChart, benchConvChart, trendChart, fatigueChart, bubbleChart;
+
+        // Date Logic
+        function handleDateChange() {
+            const select = document.getElementById('dateRangeSelect');
+            const customInputs = document.getElementById('customDateInputs');
+            const display = document.getElementById('currentDateDisplay');
+
+            if (select.value === 'custom') {
+                customInputs.classList.remove('hidden');
+                display.classList.add('hidden');
+            } else {
+                customInputs.classList.add('hidden');
+                display.classList.remove('hidden');
+
+                // 날짜 텍스트 업데이트 (데모용)
+                const today = new Date();
+                display.innerText = `${today.getFullYear()}.${today.getMonth() + 1}.${today.getDate()} 기준`;
+
+                // API 호출
+                fetchData(select.value);
+            }
+        }
+
+        function applyCustomDate() {
+            const startDate = document.getElementById('customStartDate').value;
+            const endDate = document.getElementById('customEndDate').value;
+
+            if (!startDate || !endDate) {
+                alert("시작일과 종료일을 모두 선택해주세요.");
+                return;
+            }
+            fetchData('custom', startDate, endDate);
+        }
+
+        // [변경된 부분] 서버에서 데이터 가져오기
+        async function fetchData(period = 'last_7', startDate = null, endDate = null) {
+            try {
+                let url = `/api/stats?period=${period}`;
+                if (period === 'custom' && startDate && endDate) {
+                    url += `&start_date=${startDate}&end_date=${endDate}`;
+                }
+
+                // 브라우저 캐시 방지 옵션 추가
+                const response = await fetch(url, { cache: 'no-store' });
+                const data = await response.json();
+
+                products = data.products;
+                globalAvg = data.globalAvg;
+                top5Avg = data.top5Avg;
+
+                // UI 업데이트
+                document.getElementById('totalProductCount').innerText = products.length;
+                document.getElementById('navAvgRoas').innerText = globalAvg.roas + '%';
+                document.getElementById('avgSpend').innerText = '₩' + globalAvg.spend.toLocaleString();
+                document.getElementById('avgRoas').innerText = globalAvg.roas + '%';
+                document.getElementById('avgCtr').innerText = globalAvg.ctr.toFixed(2) + '%';
+                document.getElementById('avgCvr').innerText = globalAvg.cvr.toFixed(2) + '%';
+
+                // 컴포넌트 리렌더링
+                sortTable(); // 정렬 및 테이블 렌더링 포함
+                updateBubbleChart();
+
+                // 첫 번째 상품 선택
+                if (products.length > 0) {
+                    selectProduct(products[0], document.querySelector('#productTableBody tr'));
+                }
+            } catch (error) {
+                console.error('데이터 로드 실패:', error);
+                alert('데이터를 불러오는데 실패했습니다.');
+            }
+        }
+
+        // Table Render
+        const tableBody = document.getElementById('productTableBody');
+
+        function filterList(filterType) {
+            currentFilter = filterType;
+
+            // 버튼 스타일 업데이트
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`filter-${filterType}`).classList.add('active');
+
+            renderTable();
+        }
+
+        function sortTable(key = null) {
+            // key가 전달되면 정렬 상태 변경
+            if (key) {
+                if (currentSortKey === key) {
+                    isAscending = !isAscending; // 같은 키면 방향 전환
+                } else {
+                    currentSortKey = key;
+                    isAscending = false; // 새로운 키는 내림차순(큰게 위로) 기본
+                    if (key === 'name') isAscending = true; // 이름은 오름차순 기본
+                }
+            }
+
+            products.sort((a, b) => {
+                let valA = a[currentSortKey];
+                let valB = b[currentSortKey];
+
+                if (typeof valA === 'string') {
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
+                }
+
+                if (valA < valB) return isAscending ? -1 : 1;
+                if (valA > valB) return isAscending ? 1 : -1;
+                return 0;
+            });
+
+            updateSortIcons();
+            renderTable();
+        }
+
+        function updateSortIcons() {
+            // 모든 아이콘 초기화
+            document.querySelectorAll('th[data-key] i').forEach(icon => {
+                icon.className = 'fa-solid fa-sort text-gray-300 text-[10px] ml-1';
+            });
+
+            // 현재 정렬 키 아이콘 업데이트
+            const activeTh = document.querySelector(`th[data-key="${currentSortKey}"]`);
+            if (activeTh) {
+                const icon = activeTh.querySelector('i');
+                icon.className = isAscending
+                    ? 'fa-solid fa-sort-up text-gray-600 text-[10px] ml-1'
+                    : 'fa-solid fa-sort-down text-gray-600 text-[10px] ml-1';
+            }
+        }
+
+        function renderTable() {
+            tableBody.innerHTML = '';
+
+            // 헤더 스타일 초기화 및 강조
+            const headers = {
+                roas: document.querySelector('th[data-key="roas"]'),
+                ctr: document.querySelector('th[data-key="ctr"]'),
+                cvr: document.querySelector('th[data-key="cvr"]')
+            };
+
+            ['roas', 'ctr', 'cvr'].forEach(k => headers[k]?.classList.remove('bg-orange-50', 'bg-indigo-50', 'bg-red-50'));
+
+            if (currentFilter === 'case_a' && headers.ctr) headers.ctr.classList.add('bg-orange-50');
+            if (currentFilter === 'case_b' && headers.cvr) headers.cvr.classList.add('bg-indigo-50');
+            if (currentFilter === 'case_c' && headers.roas) headers.roas.classList.add('bg-red-50');
+
+            // 필터링 로직 적용
+            const filteredProducts = products.filter(p => {
+                if (currentFilter === 'all') return true;
+                if (currentFilter === 'best') return p.ctr > 3 && p.cvr > 3; // 우수 기준 (CTR > 3, CVR > 3)
+                if (currentFilter === 'case_a') return p.ctr < 3; // 소재 부족 (CTR 3% 미만)
+                if (currentFilter === 'case_b') return p.cvr < 3; // 전환 실패 (CVR 3% 미만)
+                if (currentFilter === 'case_c') return p.roas <= 300; // 위험 (ROAS 300 이하)
+                return true;
+            });
+
+            filteredProducts.forEach((p) => {
+                const tr = document.createElement('tr');
+                tr.className = 'border-b hover:bg-gray-50 table-row-hover transition duration-150';
+                tr.onclick = () => selectProduct(p, tr);
+
+                // 진단 배지 생성 (중복 적용 가능)
+                let badges = [];
+
+                // 0. Best (CTR > 3 && CVR > 3)
+                if (p.ctr > 3 && p.cvr > 3) badges.push('<span class="text-[10px] bg-green-100 text-green-700 px-1 rounded font-bold border border-green-200">🏆 Best</span>');
+
+                // 1. Case C: 위험 (ROAS 300% 이하) - 우선순위 상향
+                if (p.roas <= 300) badges.push('<span class="text-[10px] bg-red-100 text-red-700 px-1 rounded font-bold border border-red-200">🚨 위험</span>');
+
+                // 2. Case A: 소재 (CTR 3% 미만)
+                if (p.ctr < 3) badges.push('<span class="text-[10px] bg-orange-100 text-orange-700 px-1 rounded font-bold border border-orange-200">🎨 소재</span>');
+
+                // 3. Case B: 전환 (CVR 3% 미만)
+                if (p.cvr < 3) badges.push('<span class="text-[10px] bg-indigo-100 text-indigo-700 px-1 rounded font-bold border border-indigo-200">🛒 전환</span>');
+
+                const badgeHtml = badges.join(' ');
+
+                // 필터별 강조 스타일 설정 (Best 제외)
+                const isCaseA = currentFilter === 'case_a'; // CTR 강조
+                const isCaseB = currentFilter === 'case_b'; // CVR 강조
+                const isCaseC = currentFilter === 'case_c'; // ROAS 강조
+
+                tr.innerHTML = `
+                    <th scope="row" class="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">
+                        <div class="flex flex-col">
+                            <span class="truncate max-w-[120px]" title="${p.name}">${p.name}</span>
+                        </div>
+                    </th>
+                    <td class="px-2 py-3 text-right text-xs">₩${p.spend.toLocaleString()}</td>
+                    <td class="px-2 py-3 text-right font-bold text-xs ${p.roas === 0 ? 'text-gray-400' : (p.roas >= 300 ? 'text-green-600' : '')} ${isCaseC ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-100' : ''}">${p.roas === 0 ? '-' : p.roas + '%'}</td>
+                    <td class="px-2 py-3 text-right text-xs text-blue-600 font-medium ${isCaseA ? 'bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-100' : ''}">${p.ctr.toFixed(2)}%</td>
+                    <td class="px-2 py-3 text-right text-xs text-indigo-600 font-medium ${isCaseB ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-100' : ''}">${p.cvr.toFixed(2)}%</td>
+                    <td class="px-2 py-3 text-center flex flex-wrap justify-center gap-1">
+                        ${badgeHtml}
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        // Selection Logic
+        function selectProduct(p, rowElement) {
+            document.querySelectorAll('#productTableBody tr').forEach(r => r.classList.remove('selected-row'));
+            if (rowElement) rowElement.classList.add('selected-row');
+
+            document.getElementById('detailName').innerText = p.name;
+            const detailRoasEl = document.getElementById('detailRoas');
+            detailRoasEl.innerText = p.roas === 0 ? '-' : p.roas + '%';
+            detailRoasEl.className = p.roas === 0 ? 'font-bold text-gray-400 text-sm' : 'font-bold text-green-700 text-sm';
+            document.getElementById('detailCtr').innerText = p.ctr.toFixed(2) + '%';
+            document.getElementById('detailCpa').innerText = '₩' + p.cpa.toLocaleString();
+            document.getElementById('detailCvr').innerText = p.cvr.toFixed(2) + '%';
+
+            // 상세 패널 배지 업데이트 (새로운 기준 적용)
+            const badge = document.getElementById('detailBadge');
+            let statusText = 'Normal';
+            let badgeClass = 'bg-gray-100 text-gray-600';
+
+            // 우선순위: 위험 > 소재/경쟁력 > Best
+            if (p.roas <= 300) { statusText = '위험'; badgeClass = 'bg-red-100 text-red-800'; }
+            else if (p.ctr < 3) { statusText = '광고소재문제'; badgeClass = 'bg-orange-100 text-orange-800'; }
+            else if (p.cvr < 3) { statusText = '상품경쟁력부족'; badgeClass = 'bg-indigo-100 text-indigo-800'; }
+            else if (p.ctr > 3 && p.cvr > 3) { statusText = 'Best'; badgeClass = 'bg-green-100 text-green-800'; }
+
+            badge.innerText = statusText;
+            badge.className = `badge ${badgeClass} ml-2`;
+
+            // Insight Logic
+            const insightEl = document.getElementById('benchmarkInsight');
+            let insights = [];
+
+            if (p.roas < 300) {
+                insights.push('<div class="text-xs bg-red-50 text-red-700 p-2 rounded border border-red-100"><strong>🚨 수익성 경고:</strong> ROAS가 300% 미만입니다. 효율 개선이 시급합니다.</div>');
+            }
+            if (p.ctr < 3) {
+                insights.push('<div class="text-xs bg-yellow-50 text-yellow-700 p-2 rounded border border-yellow-100"><strong>💡 소재 개선 필요:</strong> 클릭율이 3% 미만입니다. 더 매력적인 광고 소재로 교체해보세요.</div>');
+            }
+            if (p.cvr < 3) {
+                insights.push('<div class="text-xs bg-blue-50 text-blue-700 p-2 rounded border border-blue-100"><strong>💡 전환율 저조:</strong> 전환율이 3% 미만입니다. 상세페이지, 가격, 제품 구성을 점검해보세요.</div>');
+            }
+
+            if (insights.length === 0) {
+                if (p.ctr > 3 && p.cvr > 3) {
+                    insights.push('<div class="text-xs bg-green-50 text-green-700 p-2 rounded border border-green-100"><strong>✅ 우수 상품:</strong> 모든 단계의 지표가 안정적입니다. 예산을 증액하여 규모를 키우세요.</div>');
+                } else {
+                    insights.push('<div class="text-xs bg-gray-50 text-gray-600 p-2 rounded border border-gray-200"><strong>ℹ️ 현상 유지:</strong> 주요 지표가 무난한 수준입니다. 지속적인 모니터링이 필요합니다.</div>');
+                }
+            }
+
+            insightEl.innerHTML = insights.join('');
+            insightEl.className = "mt-3 space-y-2";
+
+            updateCharts(p);
+        }
+
+        function createSimpleBarChart(ctx, label, colorSet) {
+            return new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['선택', '평균', 'Top5'],
+                    datasets: [{
+                        label: label,
+                        data: [0, 0, 0],
+                        backgroundColor: ['#3b82f6', '#d1d5db', '#2dd4bf'],
+                        borderRadius: 4,
+                        barPercentage: 0.6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { display: false }, ticks: { display: false } },
+                        x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        function createOverlayChart(ctx) {
+            return new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['선택', '평균', 'Top5'],
+                    datasets: [
+                        {
+                            label: '결제(구매)',
+                            data: [0, 0, 0],
+                            backgroundColor: ['#3b82f6', '#9ca3af', '#2dd4bf'],
+                            borderRadius: 4,
+                            barPercentage: 0.5,
+                            order: 1
+                        },
+                        {
+                            label: '탐색(장바구니)',
+                            data: [0, 0, 0],
+                            backgroundColor: ['rgba(59, 130, 246, 0.3)', 'rgba(209, 213, 219, 0.5)', 'rgba(45, 212, 191, 0.3)'],
+                            borderRadius: 4,
+                            barPercentage: 0.8,
+                            grouped: false,
+                            order: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { display: false }, ticks: { display: false } },
+                        x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        function updateCharts(p) {
+            benchImpChart.data.datasets[0].data = [p.funnelAbs.impression, globalAvg.impression, top5Avg.impression];
+            benchImpChart.update();
+            benchCtrChart.data.datasets[0].data = [p.ctr, globalAvg.ctr, top5Avg.ctr];
+            benchCtrChart.update();
+            benchConvChart.data.datasets[0].data = [p.cvr, globalAvg.cvr, top5Avg.cvr];
+            benchConvChart.data.datasets[1].data = [p.funnelRates.clickToCart, globalAvg.clickToCart, top5Avg.clickToCart];
+            benchConvChart.update();
+
+            // 주별 트렌드 차트 업데이트 (라벨 포함)
+            if (p.weekly_trend && p.weekly_trend.labels) {
+                trendChart.data.labels = p.weekly_trend.labels;
+                trendChart.data.datasets[0].data = p.weekly_trend.roas;
+                trendChart.data.datasets[1].data = p.weekly_trend.ctr;
+                trendChart.data.datasets[2].data = p.weekly_trend.spend;
+                trendChart.data.details = p.weekly_trend.details; // 상세 데이터 연결
+                trendChart.update();
+            }
+
+            // 피로도 차트 업데이트 (라벨 포함)
+            if (p.fatigue && p.fatigue.labels) {
+                fatigueChart.data.labels = p.fatigue.labels;
+                fatigueChart.data.datasets[0].data = p.fatigue.freq;
+                fatigueChart.data.datasets[1].data = p.fatigue.ctrTrend;
+                fatigueChart.update();
+            }
+        }
+
+        function updateBubbleChart() {
+            const MIN_BUBBLE_RADIUS = 8;  // 최소 버블 크기 (픽셀)
+            const MAX_BUBBLE_RADIUS = 40; // 최대 버블 크기 (픽셀)
+
+            // 지출액(spend)의 제곱근 값을 계산합니다.
+            const sqrtSpends = products.map(p => Math.sqrt(p.spend));
+            const minSqrtSpend = Math.min(...sqrtSpends);
+            const maxSqrtSpend = Math.max(...sqrtSpends);
+
+            bubbleChart.data.datasets[0].data = products.map(p => {
+                let radius;
+                if (maxSqrtSpend === minSqrtSpend) {
+                    // 모든 지출액이 동일한 경우 중간 크기로 설정
+                    radius = (MIN_BUBBLE_RADIUS + MAX_BUBBLE_RADIUS) / 2;
+                } else {
+                    // 지출액의 제곱근 값을 [0, 1] 범위로 정규화
+                    const normalizedSqrtSpend = (Math.sqrt(p.spend) - minSqrtSpend) / (maxSqrtSpend - minSqrtSpend);
+                    // 정규화된 값을 최소/최대 반지름 범위로 매핑
+                    radius = MIN_BUBBLE_RADIUS + normalizedSqrtSpend * (MAX_BUBBLE_RADIUS - MIN_BUBBLE_RADIUS);
+                }
+                return { x: p.ctr, y: p.roas, r: radius, product: p };
+            });
+            bubbleChart.update();
+        }
+
+        // Initialization
+        window.onload = function () {
+            // Init Charts
+            const ctxBubble = document.getElementById('allProductsBubbleChart').getContext('2d');
+            bubbleChart = new Chart(ctxBubble, {
+                type: 'bubble',
+                data: {
+                    datasets: [{
+                        label: 'Products', data: [], backgroundColor: (ctx) => {
+                            const v = ctx.raw?.y;
+                            const p = ctx.raw?.product;
+                            if (!p) return 'rgba(59, 130, 246, 0.6)';
+
+                            if (p.roas <= 300) return 'rgba(239, 68, 68, 0.7)'; // 위험 (Red)
+                            if (p.ctr < 3) return 'rgba(249, 115, 22, 0.7)'; // 소재 (Orange)
+                            if (p.cvr < 3) return 'rgba(99, 102, 241, 0.7)'; // 경쟁력 (Indigo)
+                            if (p.ctr > 3 && p.cvr > 3) return 'rgba(34, 197, 94, 0.7)'; // Best (Green)
+                            return 'rgba(59, 130, 246, 0.6)'; // Normal (Blue)
+                        }, borderColor: 'transparent'
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.raw.product.name} (ROAS: ${ctx.raw.product.roas}%)` } } },
+                    scales: { x: { title: { display: true, text: '광고 품질 (CTR)' }, min: 0 }, y: { title: { display: true, text: 'ROAS (%)' }, min: 0 } },
+                    onClick: (e, els) => { if (els.length > 0) selectProduct(bubbleChart.data.datasets[0].data[els[0].index].product, null); }
+                }
+            });
+
+            benchImpChart = createSimpleBarChart(document.getElementById('benchImpChart').getContext('2d'), 'Impression', []);
+            benchCtrChart = createSimpleBarChart(document.getElementById('benchCtrChart').getContext('2d'), 'CTR', []);
+            benchConvChart = createOverlayChart(document.getElementById('benchConvChart').getContext('2d'));
+
+            // 주별 트렌드 차트 (ROAS & CTR)
+            trendChart = new Chart(document.getElementById('trendChart').getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: ['3주 전', '2주 전', '1주 전', '이번 주'],
+                    datasets: [
+                        {
+                            label: 'ROAS', data: [], borderColor: '#22c55e', backgroundColor: '#22c55e',
+                            yAxisID: 'y', tension: 0.3, pointRadius: 3, borderWidth: 2, order: 2
+                        },
+                        {
+                            label: 'CTR', data: [], borderColor: '#2563eb', backgroundColor: '#2563eb',
+                            yAxisID: 'y1', borderDash: [4, 4], tension: 0.3, pointRadius: 3, borderWidth: 2, order: 3
+                        },
+                        {
+                            type: 'bar',
+                            label: '지출액',
+                            data: [],
+                            backgroundColor: 'rgba(226, 232, 240, 0.6)', // 흐릿한 회색 (slate-200)
+                            yAxisID: 'y2',
+                            barPercentage: 0.5,
+                            order: 1 // 가장 먼저 그려짐 (배경에 깔림)
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                afterBody: function (context) {
+                                    const idx = context[0].dataIndex;
+                                    const chart = context[0].chart;
+                                    const details = chart.data.details ? chart.data.details[idx] : null;
+
+                                    if (details) {
+                                        return [
+                                            '', // 빈 줄
+                                            `💰 매출: ₩${details.val.toLocaleString()} / 지출: ₩${details.spend.toLocaleString()}`,
+                                            `🖱️ 클릭: ${details.clicks.toLocaleString()} / 노출: ${details.imp.toLocaleString()}`
+                                        ];
+                                    }
+                                    return [];
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { position: 'left', display: true, grid: { display: true, drawBorder: false }, ticks: { font: { size: 9 }, color: '#166534' } },
+                        y1: { position: 'right', display: true, grid: { display: false }, ticks: { font: { size: 9 }, color: '#1e40af' } },
+                        y2: { position: 'left', display: false, grid: { display: false }, beginAtZero: true }, // 지출액용 숨겨진 축
+                        x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+
+            fatigueChart = new Chart(document.getElementById('detailFatigueChart').getContext('2d'), {
+                type: 'line', data: { labels: ['W1', 'W2', 'W3', 'W4'], datasets: [{ label: '빈도', data: [], borderColor: '#f59e0b', yAxisID: 'y', tension: 0.3, pointRadius: 2 }, { label: 'CTR 추이', data: [], borderColor: '#3b82f6', yAxisID: 'y1', borderDash: [4, 4], tension: 0.3, pointRadius: 2 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { boxWidth: 8, font: { size: 9 } } } }, scales: { y: { position: 'left', display: true, ticks: { font: { size: 9 } } }, y1: { position: 'right', display: true, grid: { drawOnChartArea: false }, ticks: { font: { size: 9 } } } } }
+            });
+
+            // Initial Generation
+            fetchData('last_30');
+        };
+    </script>
+</body>
+
+</html>
